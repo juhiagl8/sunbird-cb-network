@@ -15,6 +15,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
+import org.sunbird.cb.hubservices.cache.RedisCacheMgr;
 import org.sunbird.cb.hubservices.serviceimpl.ProfileService;
 import org.sunbird.cb.hubservices.util.Constants;
 
@@ -28,6 +29,9 @@ public class ProfileUpdateConsumer {
     @Autowired  
     private ProfileService profileService;
 
+    @Autowired
+    private RedisCacheMgr redisCacheMgr;
+
     @KafkaListener(topics = "${kafka.topic.name.user.profile.update}", groupId = "${kafka.group.name.user.profile.update}")
     public void userProfileUpdateConsumer(ConsumerRecord<String, String> data) throws IOException {
         try {
@@ -36,9 +40,13 @@ public class ProfileUpdateConsumer {
             if (StringUtils.hasText(data.value())) {
                 Map<String, Object> userData = mapper.readValue(data.value(), new TypeReference<Map<String, Object>>() {
                 });
-                if (MapUtils.isNotEmpty(userData)) {
+                String userId = MapUtils.isEmpty(userData) ? null : (String) userData.get(Constants.USER_ID);
+                if (StringUtils.hasText(userId)) {
+                    // The shared basic profile cache is filled by other services; lms sends this
+                    // event after every user update but cannot reach this Redis, so clear it here.
+                    redisCacheMgr.deleteSharedKey(Constants.USER + ":basicProfile:" + userId);
                     // Fetch user data from DB and update cache
-                    CompletableFuture.runAsync(() -> profileService.upsertUserInformation((String) userData.get(Constants.USER_ID)));
+                    CompletableFuture.runAsync(() -> profileService.upsertUserInformation(userId));
                     // Get Group and Designation value from the user object and update the same
                     // in the Neo4J
                 } else {

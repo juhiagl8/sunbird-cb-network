@@ -135,6 +135,22 @@ public class RedisCacheMgr {
         }
     }
 
+    /**
+     * Deletes a key that other services share, exactly as given: no NETWORK_ prefix. Used for
+     * user:basicProfile:{userId}, which sunbird-cb-ext, course-service, userprofile-service, pores
+     * and workflow read from this Redis.
+     */
+    public boolean deleteSharedKey(String key) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.del(key);
+            logger.debug("Shared cache key " + key + " is deleted from redis");
+            return true;
+        } catch (Exception e) {
+            logger.error("Failed to delete shared cache key " + key + " : " + e.getMessage());
+            return false;
+        }
+    }
+
     public boolean deleteAllCBExtKey() {
         try (Jedis jedis = jedisPool.getResource()) {
             String keyPattern = Constants.REDIS_COMMON_KEY + "*";
